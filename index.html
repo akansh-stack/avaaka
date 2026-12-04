@@ -1257,13 +1257,25 @@ const Haptic = (() => {
   return { buzz };
 })();
 
-/* ---------- sound: your song (music.mp3, next to this page) plus soft tap sounds ---------- */
+/* ---------- sound: your song (CHANAK INSTRUMENTAL.mp3, next to this page) plus soft tap sounds ---------- */
 const Sound = (() => {
   const AC = window.AudioContext || window.webkitAudioContext;
   let ctx = null, master = null, verb = null, nb = null, on = true, started = false, musicOK = true, fadeTimer = 0;
   try { if (localStorage.getItem('avaaka-sound') === 'off') on = false; } catch (e) { /* storage blocked */ }
+  // the song, where its music ends (the file carries a few seconds of silence after that), how loud it sits, and a one second fade in and out
+  const SONG = 'CHANAK INSTRUMENTAL.mp3', SONG_END = 157.6, LEVEL = .85, FADE = 1;
+  let mGain = null, routed = false, fadingOut = false, endWatch = 0, pauseTimer = 0;
   const music = new Audio();
-  music.loop = true; music.preload = 'none'; music.src = 'music.mp3';
+  music.loop = false; music.preload = 'none'; music.src = encodeURI(SONG);
+  // On loop: each play-through fades out over its last second, then starts again with a one second fade in.
+  function loopBack() {
+    fadingOut = false;
+    try { music.currentTime = 0; } catch (e) { /* not seekable yet */ }
+    level(0, 0);
+    if (music.paused) { const p = music.play(); if (p && p.catch) p.catch(() => {}); }
+    level(LEVEL, FADE);
+  }
+  music.addEventListener('ended', () => { if (started && on && musicOK) loopBack(); else fadingOut = false; });
   music.addEventListener('error', () => { musicOK = false; html.classList.remove('music'); });
   music.addEventListener('playing', () => html.classList.toggle('music', on));
   music.addEventListener('pause', () => html.classList.remove('music'));
@@ -1311,23 +1323,61 @@ const Sound = (() => {
     const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * .5, t + .18);
     const g = env(t, vel, .005, .32); o.connect(g); out(g, 0, .15); o.start(t); o.stop(t + .36);
   }
-  // iPhones ignore volume changes, so there the song simply starts and stops.
-  function fadeMusic(to, ms, then) {
+  // The song runs through Web Audio where it can: iPhones ignore an audio element's volume, but they honour a gain,
+  // so the fades work everywhere. Where Web Audio is missing, the element's own volume is faded instead.
+  function route() {
+    if (routed || !ctx || !ctx.createMediaElementSource) return;
+    try {
+      const src = ctx.createMediaElementSource(music);
+      mGain = ctx.createGain(); mGain.gain.value = 0;
+      src.connect(mGain); mGain.connect(ctx.destination); routed = true;
+      try { music.volume = 1; } catch (e) { /* fixed volume */ }
+    } catch (e) { routed = false; }
+  }
+  function level(to, secs) {
+    if (routed) {
+      const g = mGain.gain, t = ctx.currentTime;
+      if (g.cancelAndHoldAtTime) g.cancelAndHoldAtTime(t); else { const v = g.value; g.cancelScheduledValues(t); g.setValueAtTime(v, t); }
+      if (secs > 0) g.linearRampToValueAtTime(to, t + secs); else g.setValueAtTime(to, t);
+      return;
+    }
     clearInterval(fadeTimer);
+    if (!(secs > 0)) { try { music.volume = to; } catch (e) { /* fixed volume */ } return; }
     let from = to; try { from = music.volume; } catch (e) { /* fixed volume */ }
     const t0 = performance.now();
     fadeTimer = setInterval(() => {
-      const k = Math.min(1, (performance.now() - t0) / ms);
+      const k = Math.min(1, (performance.now() - t0) / (secs * 1000));
       try { music.volume = clamp(from + (to - from) * k, 0, 1); } catch (e) { /* fixed volume */ }
-      if (k >= 1) { clearInterval(fadeTimer); if (then) then(); }
+      if (k >= 1) clearInterval(fadeTimer);
     }, 40);
   }
-  function playMusic(fade = 2600) {
+  // watch for the last second of each play-through and fade it out
+  function watchEnd() {
+    clearInterval(endWatch);
+    endWatch = setInterval(() => {
+      const d = music.duration;
+      if (!d || !isFinite(d) || music.paused) return;
+      const end = Math.min(d, SONG_END || d), left = end - music.currentTime;
+      if (left <= .03 && end < d - .05) { loopBack(); return; }
+      if (left <= FADE + .06) { if (!fadingOut) { fadingOut = true; level(0, Math.max(.05, left - .03)); } }
+      else fadingOut = false;
+    }, 80);
+  }
+  function playMusic(fadeSecs = FADE) {
     if (!musicOK || !on) return;
-    try { music.volume = 0; } catch (e) { /* fixed volume */ }
+    clearTimeout(pauseTimer);
+    route();
+    if (music.paused) level(0, 0);
     const p = music.play();
     if (p && p.catch) p.catch(() => {});
-    fadeMusic(.85, fade);
+    level(LEVEL, fadeSecs);
+    watchEnd();
+  }
+  function stopMusic() {
+    html.classList.remove('music');
+    level(0, FADE);
+    clearTimeout(pauseTimer);
+    pauseTimer = setTimeout(() => { if (!on) music.pause(); }, FADE * 1000 + 80);
   }
   // Call inside a tap: browsers only allow sound after one.
   function unlock() {
@@ -1335,18 +1385,18 @@ const Sound = (() => {
     try { if (!ctx) build(); if (ctx.state === 'suspended' && on) ctx.resume(); } catch (e) { return false; }
     return true;
   }
-  function start() { unlock(); if (started) return; started = true; playMusic(800); }
+  function start() { unlock(); if (started) return; started = true; playMusic(FADE); }
   function setOn(v) {
     on = v;
     try { localStorage.setItem('avaaka-sound', v ? 'on' : 'off'); } catch (e) { /* storage blocked */ }
     if (!started) return;
     if (v) { if (ctx) ctx.resume(); playMusic(); }
-    else { html.classList.remove('music'); fadeMusic(0, 450, () => music.pause()); }
+    else stopMusic();
   }
   document.addEventListener('visibilitychange', () => {
     if (!started) return;
-    if (document.hidden) { music.pause(); if (ctx) ctx.suspend(); }
-    else if (on) { if (ctx) ctx.resume(); if (musicOK) { const p = music.play(); if (p && p.catch) p.catch(() => {}); } }
+    if (document.hidden) { clearTimeout(pauseTimer); music.pause(); if (ctx) ctx.suspend(); }
+    else if (on) { if (ctx) ctx.resume(); playMusic(); }
   });
   // small synthesised sounds for the decor; each takes a start time and a strength
   function glide(t, f0, f1, dur, vel, pan = 0) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); const g = env(t, vel, .004, dur + .04); o.connect(g); out(g, pan, .25); o.start(t); o.stop(t + dur + .08); }
