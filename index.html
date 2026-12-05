@@ -293,8 +293,8 @@ html.js .beat.on { opacity: 1; border-left-color: var(--gold); }
 .world::after { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 22px; z-index: 3; pointer-events: none; background: linear-gradient(rgba(30, 6, 0, .22), transparent); }
 .deco { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .deco > svg.bg { position: absolute; left: 0; top: 0; display: block; overflow: visible; }
-/* particles are drawn on one screen-sized canvas that rides along while its section is in view */
-.deco > canvas.fx, .fxbox > canvas.fx { position: sticky; top: 0; display: block; width: 100%; height: 100vh; height: 100lvh; }
+/* particles are drawn on a canvas window 1.5 screens tall; it scrolls with the page and is moved along each frame (see step) */
+.deco > canvas.fx, .fxbox > canvas.fx { position: absolute; left: 0; top: 0; display: block; width: 100%; height: 150vh; height: 150lvh; will-change: transform; }
 .fxbox { position: absolute; inset: 0; z-index: 0; pointer-events: none; }
 .world-inner { position: relative; z-index: 2; pointer-events: none; padding-inline: var(--inset, 20px); }
 .world-inner .ev > * { pointer-events: auto; }
@@ -364,7 +364,14 @@ html.js .beat.on { opacity: 1; border-left-color: var(--gold); }
 .pc.hit-bloom > svg { animation: hitbloom 1.8s cubic-bezier(.3, 1.4, .5, 1); }
 @keyframes hitbloom { 0% { transform: scale(1); } 30% { transform: scale(1.16); } 100% { transform: scale(1); } }
 
-.world.off .pc, .world.off .pc *, .inv.off .pc { animation-play-state: paused !important; }
+/* Off-screen sections stop animating outright (not just pause), so their moving parts give up their GPU layers,
+   and their decor isn't drawn at all until it comes near the screen. Classes are listed instead of "*" so that
+   switching a section on or off restyles only the animated parts, not every shape inside the drawings. */
+.world.off .pc, .world.off .pc .fl, .world.off .pc .hal, .world.off .pc .tw, .world.off .pc .facets, .world.off .pc .wl, .world.off .pc .wr,
+.world.off .pc .waves, .world.off .pc .rays, .world.off .pc .bwin > svg, .world.off .pc .btw, .world.off .pc .lglow, .world.off .pc .lfl,
+.world.off .md-ring, .world.off .rays-rot { animation: none !important; }
+.inv.off .pc { animation-play-state: paused !important; }
+.world > .deco { content-visibility: auto; }
 
 /* the event itself: label, title, words, card, sign-off, hint */
 .ev { width: min(100%, 31rem); margin-inline: auto; display: flex; flex-direction: column; align-items: center; }
@@ -385,7 +392,6 @@ html.js .beat.on { opacity: 1; border-left-color: var(--gold); }
 .ev-date { position: relative; width: 148px; height: 148px; margin: -74px auto 0; display: grid; place-items: center; align-content: center; text-align: center; color: var(--md-text, var(--wfg)); }
 .ev-date svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .md-ring { animation: spin 90s linear infinite; }
-.world.off .md-ring { animation-play-state: paused; }
 .ev-date span { position: relative; display: block; }
 .d-wd { font: 500 9.5px/1.2 var(--font-ui); letter-spacing: .18em; text-transform: uppercase; padding-left: .18em; margin-top: 0; }
 .d-num { font: 500 46px/.9 var(--font-text); color: var(--md-num, var(--wtc)); margin: 3px 0 4px; font-variant-numeric: lining-nums; }
@@ -490,7 +496,20 @@ img, svg { -webkit-user-drag: none; }
 .rays-clip { position: absolute; overflow: hidden; pointer-events: none; }
 .rays-rot { position: absolute; left: 0; top: 0; animation: spin var(--d, 30s) linear infinite; }
 .rays-rot > svg { display: block; width: 100%; height: 100%; }
-.world.off .rays-rot { animation-play-state: paused; }
+/* pictures of the big rays fade in once they are drawn */
+img.rimg { display: block; max-width: none; opacity: 0; transition: opacity 1.4s ease; -webkit-user-drag: none; }
+img.rimg.ready { opacity: 1; }
+/* pieces built from stacked layers: a drawing, a moving part, another drawing on top */
+.pc > .lay { position: absolute; left: 0; top: 0; }
+.pc .bwin { position: absolute; border-radius: 50%; overflow: hidden; }
+.pc .bwin > svg { position: absolute; left: -2%; top: -2%; width: 142.5%; height: 104.5%; display: block; animation: facetsH 2.6s linear infinite; }
+@keyframes facetsH { to { transform: translateX(-26.6667%); } }
+.pc .btw { position: absolute; display: block; animation: twinkle 3.2s ease-in-out var(--dl, 0s) infinite; }
+.pc .btw.t2 { animation-duration: 2.6s; }
+.pc .btw.t3 { animation-duration: 3.8s; }
+.pc .btw > svg, .pc .lfl > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.pc .lglow { position: absolute; display: block; border-radius: 50%; background: radial-gradient(closest-side, rgba(255, 200, 119, .6), rgba(255, 169, 77, .22) 35%, rgba(255, 138, 48, 0)); animation: halo 2.6s ease-in-out var(--dl, 0s) infinite alternate; }
+.pc .lfl { position: absolute; display: block; transform-origin: 50% 96%; animation: flick var(--d, 1.4s) ease-in-out var(--dl, 0s) infinite; }
 .pc[data-tap="cloud"] > svg { transition: transform 1.6s var(--ease-out), opacity 1.6s; }
 .pc.gone { pointer-events: none !important; }
 .pc.gone > svg { transform: scale(1.32); opacity: 0; transition-duration: .45s; }
@@ -2571,7 +2590,10 @@ const Decor = (() => {
     if (o.d) st.push(`--d:${F(o.d)}s`);
     if (o.dl != null) st.push(`--dl:${F(o.dl)}s`);
     if (o.st) st.push(o.st);
-    return `<div class="pc ${o.cls || ''}${o.tap ? ' tap' : ''}"${o.tap ? ` data-tap="${o.tap}"` : ''}${o.i != null ? ` data-i="${o.i}"` : ''} style="${st.join(';')}"><svg viewBox="${o.vb}" preserveAspectRatio="none" focusable="false">${o.svg}</svg></div>`;
+    // a big turning piece is a small picture the GPU turns (see rasterJob), not a huge vector layer
+    if (o.rk) return `<img class="pc ${o.cls || ''} rimg" data-rk="${o.rk}" alt="" draggable="false" style="${st.join(';')}">`;
+    const inner = o.html != null ? o.html : `<svg viewBox="${o.vb}" preserveAspectRatio="none" focusable="false">${o.svg}</svg>`;
+    return `<div class="pc ${o.cls || ''}${o.tap ? ' tap' : ''}"${o.tap ? ` data-tap="${o.tap}"` : ''}${o.i != null ? ` data-i="${o.i}"` : ''} style="${st.join(';')}">${inner}</div>`;
   }
   function piece(svg, vb, s, cx, cy, extra = {}) {
     let [vx, vy, vw, vh] = vb;
@@ -2643,6 +2665,20 @@ const Decor = (() => {
     o += `<circle cx="-6" cy="${b - 33}" r="2.3" fill="#FFF7E0"/><circle cx="-6.5" cy="${b - 33}" r="1.25" fill="#1B1B1B"/><circle cx="-6.9" cy="${b - 33.6}" r=".45" fill="#FFFFFF"/>`;
     o += `<path d="M-10 ${b - 25}C-4 ${b - 22} 2 ${b - 24} 4 ${b - 28}" fill="none" stroke="#E2362F" stroke-width="1.6"/><path d="M-3 ${b + 1}L-6 ${b + 4.5}M2 ${b + 1}L1 ${b + 5}" stroke="#7A4E12" stroke-width="1.7" stroke-linecap="round"/>`;
     return o;
+  }
+  // The ball's facets slide on their own GPU layer inside a round window, and its glints are tiny layers too,
+  // so the ball turns without anything being repainted. Positions are percentages of the piece (viewBox -56 -56 112 120).
+  function mirrorBallHTML(seed) {
+    const rnd = mulberry(seed), cols = ['#F6D990', '#E3B254', '#FFF4D8', '#C99840', '#EBC777', '#DCD8D0', '#FFFFFF', '#B9873A'];
+    const rowK = Array.from({ length: 12 }, () => Math.floor(rnd() * 8));
+    let f = '';
+    for (let r = 0; r < 11; r++) for (let c = 0; c < 15; c++) f += `<rect x="${F(c * 9.5)}" y="${F(r * 9.5)}" width="8.6" height="8.6" fill="${cols[(rowK[r] + (c % 4) * 3) % 8]}"/>`;
+    const vb = '-56 -56 112 120', px = v => F((v + 56) / 112 * 100) + '%', py = v => F((v + 56) / 120 * 100) + '%', pw = v => F(v / 112 * 100) + '%', ph = v => F(v / 120 * 100) + '%';
+    const glint = (x, y, s, t, dl) => `<i class="btw${t ? ' t' + t : ''}" style="left:${px(x - s)};top:${py(y - s)};width:${pw(s * 2)};height:${ph(s * 2)};--dl:${F(dl)}s"><svg viewBox="${-s} ${-s} ${s * 2} ${s * 2}" focusable="false">${twinkle(s, 'tws')}</svg></i>`;
+    return `<svg class="lay" viewBox="${vb}" preserveAspectRatio="none" focusable="false"><ellipse cx="0" cy="54" rx="42" ry="6.5" fill="rgba(60,15,0,.32)"/><circle r="50" fill="#6A4410"/></svg>`
+      + `<div class="bwin" style="left:${px(-50)};top:${py(-50)};width:${pw(100)};height:${ph(100)}"><svg viewBox="0 0 142.5 104.5" preserveAspectRatio="none" focusable="false">${f}</svg></div>`
+      + `<svg class="lay" viewBox="${vb}" preserveAspectRatio="none" focusable="false"><circle r="50" fill="url(#gBallShade)"/><circle r="50" fill="none" stroke="#8A5C1A" stroke-width="1.2"/></svg>`
+      + glint(-18, -24, 10, 0, -rnd() * 3) + glint(17, -30, 6, 2, -rnd() * 3) + glint(-31, 9, 5, 3, -rnd() * 3) + glint(22, 16, 4, 2, -rnd() * 3);
   }
   function mirrorBall(seed) {
     const rnd = mulberry(seed), cols = ['#F6D990', '#E3B254', '#FFF4D8', '#C99840', '#EBC777', '#DCD8D0', '#FFFFFF', '#B9873A'];
@@ -3159,7 +3195,44 @@ const Decor = (() => {
     return o;
   }
   // only the half above the floor shows: a clipping window around a spinning layer
-  const raysHTML = (cx, cy, R, seed, n, dur) => `<div class="rays-clip" style="left:${F(cx - R)}px;top:${F(cy - R)}px;width:${F(R * 2)}px;height:${F(R)}px"><div class="rays-rot" style="width:${F(R * 2)}px;height:${F(R * 2)}px;--d:${F(dur)}s"><svg viewBox="${F(-R)} ${F(-R)} ${F(R * 2)} ${F(R * 2)}" focusable="false">${raysSvg(R, seed, n)}</svg></div></div>`;
+  const raysHTML = (cx, cy, R, seed, n, dur) => {
+    const k = rasterJob(`rays-${F(R)}-${seed}-${n}`, raysSvg(R, seed, n), `${F(-R)} ${F(-R)} ${F(R * 2)} ${F(R * 2)}`, R * 2, R * 2, .7);
+    return `<div class="rays-clip" style="left:${F(cx - R)}px;top:${F(cy - R)}px;width:${F(R * 2)}px;height:${F(R)}px"><img class="rays-rot rimg" data-rk="${k}" alt="" draggable="false" style="width:${F(R * 2)}px;height:${F(R * 2)}px;--d:${F(dur)}s"></div>`;
+  };
+
+  /* ---------- big turning pieces become small pictures ----------
+     A huge rotating vector layer costs tens of megabytes of graphics memory on a phone (it is drawn at full
+     screen sharpness, all of it, every frame). The soft rays don't need that: each is drawn once into a picture
+     at a fraction of the size, and the GPU turns the picture. Falls back to the vector drawing if needed. */
+  const RJOBS = {}, RURLS = {};
+  function rasterJob(key, inner, vb, w, h, scale) {
+    if (!RJOBS[key]) RJOBS[key] = { inner, vb, pw: Math.max(2, Math.round(w * scale)), ph: Math.max(2, Math.round(h * scale)) };
+    return key;
+  }
+  function rasterURL(key) {
+    const j = RJOBS[key]; if (!j) return null;
+    if (RURLS[key]) return RURLS[key];
+    return (RURLS[key] = new Promise(res => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${j.vb}" width="${j.pw}" height="${j.ph}" preserveAspectRatio="none">${j.inner}</svg>`;
+      const vec = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+      const im = new Image();
+      im.onload = () => {
+        try {
+          const c = document.createElement('canvas'); c.width = j.pw; c.height = j.ph;
+          c.getContext('2d').drawImage(im, 0, 0, j.pw, j.ph);
+          c.toBlob(b => { if (b) { URL.revokeObjectURL(vec); res(URL.createObjectURL(b)); } else res(vec); }, 'image/png');
+        } catch (e) { res(vec); }
+      };
+      im.onerror = () => res(null);
+      im.src = vec;
+    }));
+  }
+  function fillRasters(box) {
+    box.querySelectorAll('img[data-rk]').forEach(img => {
+      const pr = rasterURL(img.dataset.rk); if (!pr) return;
+      pr.then(u => { if (!u || !img.isConnected) return; img.onload = () => img.classList.add('ready'); img.src = u; });
+    });
+  }
 
   /* ---------- JHOOM: Nizami windows, hanging lanterns, Sufi instruments ---------- */
   function nizamiWindow(w, h) {
@@ -3172,6 +3245,20 @@ const Decor = (() => {
     o += `<rect x="${F(-r - 13)}" y="${F(spr - 2)}" width="4.5" height="${F(-spr + 2)}" fill="#B9705A"/><rect x="${F(r + 8.5)}" y="${F(spr - 2)}" width="4.5" height="${F(-spr + 2)}" fill="#B9705A"/>`;
     o += `<rect x="${F(-r - 16)}" y="0" width="${F(w + 32)}" height="7" rx="2" fill="#B9705A"/><rect x="${F(-r - 16)}" y="0" width="${F(w + 32)}" height="2" fill="#E6A27A" opacity=".7"/>`;
     return o + `<path d="M0 ${F(-h - 10)}V${F(-h - 19)}" stroke="#C9825C" stroke-width="1.5"/><circle cx="0" cy="${F(-h - 22)}" r="3" fill="#C9825C"/>`;
+  }
+  // The lantern as layers: glow (behind), body, flame, lattice. The glow and the flame flicker on their own
+  // GPU layers, so the lantern never repaints. Positions are percentages of the piece (viewBox -36 0 72 len+72).
+  function hangLanternHTML(len, vb, rnd) {
+    const b = len, H = len + 72, px = v => F((v + 36) / 72 * 100) + '%', py = v => F(v / H * 100) + '%', pw = v => F(v / 72 * 100) + '%', ph = v => F(v / H * 100) + '%';
+    const back = `<path d="M0 0V${F(b)}" stroke="#C99A3E" stroke-width="1" stroke-dasharray="3 2.2"/>`
+      + `<path d="M-4 ${F(b)}H4L7 ${F(b + 7)}H-7Z" fill="url(#gBrass)"/><path d="M-7 ${F(b + 7)}Q-13 ${F(b + 11)} -15 ${F(b + 19)}H15Q13 ${F(b + 11)} 7 ${F(b + 7)}Z" fill="url(#gBrass)"/>`
+      + `<path d="M-15 ${F(b + 19)}Q-21 ${F(b + 34)} -12 ${F(b + 50)}H12Q21 ${F(b + 34)} 15 ${F(b + 19)}Z" fill="url(#gGlow)"/>`;
+    let front = `<path d="M-15 ${F(b + 19)}Q-21 ${F(b + 34)} -12 ${F(b + 50)}H12Q21 ${F(b + 34)} 15 ${F(b + 19)}ZM-5 ${F(b + 19)}V${F(b + 50)}M5 ${F(b + 19)}V${F(b + 50)}M-19 ${F(b + 34)}H19" fill="none" stroke="#8E5A1C" stroke-width="1.4"/>`;
+    for (let i = 0; i < 3; i++) front += `<circle cx="${-10 + i * 10}" cy="${F(b + 26)}" r="1.1" fill="#FFE7A8"/><circle cx="${-10 + i * 10}" cy="${F(b + 44)}" r="1.1" fill="#FFE7A8"/>`;
+    front += `<path d="M-12 ${F(b + 50)}H12L6 ${F(b + 58)}H-6Z" fill="url(#gBrass)"/><path d="M0 ${F(b + 58)}V${F(b + 66)}" stroke="#B9822F" stroke-width="1.6"/><circle cx="0" cy="${F(b + 68)}" r="2.2" fill="#E2A84E"/>`;
+    const lay = c => `<svg class="lay" viewBox="${vb}" preserveAspectRatio="none" focusable="false">${c}</svg>`;
+    return `<i class="lglow" style="left:${px(-34)};top:${py(b - 2)};width:${pw(68)};height:${ph(68)};--dl:${F(-rnd() * 2.6)}s"></i>` + lay(back)
+      + `<i class="lfl" style="left:${px(-6)};top:${py(b + 29.5)};width:${pw(12)};height:${ph(14)};--d:${F(1.2 + rnd() * .8)}s;--dl:${F(-rnd() * 2)}s"><svg viewBox="-6 -13.5 12 14" preserveAspectRatio="none" focusable="false">${flame(13)}</svg></i>` + lay(front);
   }
   function hangLantern(len) {
     const b = len;
@@ -3457,7 +3544,7 @@ const Decor = (() => {
       // mirror balls turn faster and throw light up the walls; they are left alone when tapped
       const balls = m ? [[W * .82, 44], [W * .67, 30], [W * .95, 21]] : [[x1 - 150 * k, 74], [x1 - 280 * k, 52], [x1 - 50 * k, 38]];
       balls.slice(0, 2).forEach(([cx, r], i) => { const R = Math.min(H * (m ? .4 : .46), m ? 480 : 760) * (i ? .72 : 1); pcs.push(raysHTML(cx, floorY - rugH * .3 - r, R, i, m ? 15 : 22, 34 + i * 10)); });
-      balls.forEach(([cx, r], i) => pcs.push(piece(mirrorBall(3 + i * 4), [-56, -56, 112, 120], r / 50, cx, floorY - rugH * .3 - r, { st: `--tdl:${F(-i)}s` })));
+      balls.forEach(([cx, r], i) => { const o = piece('', [-56, -56, 112, 120], r / 50, cx, floorY - rugH * .3 - r); o.html = mirrorBallHTML(3 + i * 4); pcs.push(o); });
       pcs.push(piece(flowerHeap(120, 5, .45), [-4, 0, 128, 50], (m ? .78 : 1.2) * k, m ? W * .55 : x1 - 360 * k, floorY - (m ? 34 : 52) * k, { cls: 'bob', tap: 'marigold', a: '1.2px', d: 3.2, dl: -1 }));
       pcs.push(piece(flowerHeap(110, 9, .35), [-4, 0, 118, 50], (m ? .78 : 1.2) * k, m ? W * .16 : x0 + 90 * k, floorY - (m ? 30 : 46) * k, { cls: 'bob', tap: 'marigold', a: '1.2px', d: 3.8 }));
       pcs.push(piece(thali(), [-62, -46, 124, 76], (m ? .64 : .98) * k, m ? W * .42 : W * .5, floorY - (m ? 13 : 22) * k, { tap: 'thali' }));
@@ -3514,7 +3601,7 @@ const Decor = (() => {
       const per = m ? 2 : clamp(Math.floor((zl[1] - zl[0]) / (60 * k)), 1, 4), fr = [.3, .5, .64, .74, .42, .58];
       const lan = [];
       for (let i = 0; i < per; i++) { const t = per === 1 ? .5 : i / (per - 1); lan.push([lerp(zl[0] + 6 * k, zl[1] - 6 * k, t), fr[(i * 2) % 6]], [lerp(zr[1] - 6 * k, zr[0] + 6 * k, t), fr[(i * 2 + 1) % 6]]); }
-      lan.forEach(([x, f], i) => { const len = fitLen(x, 24, (H * f) / lanS, lanS, B, -2, 120); pcs.push(piece(hangLantern(len), [-36, 0, 72, len + 72], lanS, x, -2, { cls: 'sway', a: rndDeg(rnd, .8, 1.6), d: 5 + rnd() * 3, dl: -rnd() * 5 })); });
+      lan.forEach(([x, f], i) => { const len = fitLen(x, 24, (H * f) / lanS, lanS, B, -2, 120); const o = piece('', [-36, 0, 72, len + 72], lanS, x, -2, { cls: 'sway', a: rndDeg(rnd, .8, 1.6), d: 5 + rnd() * 3, dl: -rnd() * 5 }); o.html = hangLanternHTML(len, o.vb, rnd); pcs.push(o); });
       // and a few soft glows drifting in the dark
       scatter(rnd, m ? 6 : 14, R4(0, H * .15, W, floorY - carH - 160 * k), B, r => (16 + r() * 22) * k, (x, y, s) => R4(x - s, y - s, x + s, y + s), 20)
         .forEach(([x, y, s]) => pcs.push(piece(`<circle r="30" fill="url(#gFireGlow)"/>`, [-30, -30, 60, 60], s / 30, x, y, { cls: 'flglow', d: 2.5 + rnd() * 2, dl: -rnd() * 3, ox: 50, oy: 50 })));
@@ -3554,7 +3641,7 @@ const Decor = (() => {
       const pcs = [];
       // long soft rays turn slowly from the sun; clouds drift through them
       const RR = m ? W * 1.25 : Math.min(W * .62, 980);
-      pcs.push(piece(longRays(RR, m ? 22 : 30, 3), [-RR, -RR, RR * 2, RR * 2], 1, sun[0], sun[1], { cls: 'spin', d: 110, ox: 50, oy: 50 }));
+      { const o = piece(longRays(RR, m ? 22 : 30, 3), [-RR, -RR, RR * 2, RR * 2], 1, sun[0], sun[1], { cls: 'spin', d: 110, ox: 50, oy: 50 }); o.rk = rasterJob(`lrays-${F(RR)}-${m ? 22 : 30}`, o.svg, o.vb, o.w, o.h, .55); pcs.push(o); }
       pcs.push(piece('<circle r="110" fill="url(#gSunGlowE)"/>', [-112, -112, 224, 224], sun[2], sun[0], sun[1], { cls: 'glow', d: 4.5, ox: 50, oy: 50 }));
       pcs.push(piece(sunE(), [-46, -46, 92, 92], sun[2], sun[0], sun[1], { ox: 50, oy: 50, tap: 'sun' }));
       // soft, layered clouds wherever the sky is free; tap one and it bursts into phool
@@ -3646,6 +3733,7 @@ const Decor = (() => {
     return (SPR.bubble = c);
   }
   const systems = {};
+  const NARROW_FX = window.matchMedia && matchMedia('(max-width: 600px)').matches;
   function system(id, host) {
     if (systems[id]) return systems[id];
     const S = systems[id] = { id, host, cv: null, parts: [], cfg: {}, acc: {}, spots: [] };
@@ -3695,11 +3783,15 @@ const Decor = (() => {
   function starPath(ctx, x, y, s) { ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s * .22, y - s * .22); ctx.lineTo(x + s, y); ctx.lineTo(x + s * .22, y + s * .22); ctx.lineTo(x, y + s); ctx.lineTo(x - s * .22, y + s * .22); ctx.lineTo(x - s, y); ctx.lineTo(x - s * .22, y - s * .22); ctx.closePath(); }
   function step(S, dt, T) {
     if (!S.cv || !S.cv.isConnected) return;
-    const { ctx, w, h } = sizeCanvas(S.cv, 1.5), c = S.cfg;
+    const { ctx, w, h } = sizeCanvas(S.cv, NARROW_FX ? 1.25 : 1.5), c = S.cfg;
     ctx.clearRect(0, 0, w, h);
-    // the canvas is one screen tall and sticks to the screen; oy is where it sits inside its section
-    const oy = S.cv.getBoundingClientRect().top - S.host.getBoundingClientRect().top, lo = oy - 80, hi = oy + h + 80;
-    S.oy = oy; ctx.translate(0, -oy);
+    // The canvas is a window one and a half screens tall that belongs to the page (so the browser scrolls it with
+    // everything else, perfectly in step). Each frame it is moved to sit around the screen, and drawn in the same
+    // frame, so particles never lag or jitter behind the scroll. oy is where the window sits inside its section.
+    const hb = S.host.getBoundingClientRect(), vt = -hb.top;
+    const oy = Math.round(Math.max(0, Math.min(hb.height - h, vt - (h - window.innerHeight) / 2))), lo = oy - 80, hi = oy + h + 80;
+    if (S.oy !== oy) S.cv.style.transform = `translate3d(0,${oy}px,0)`;
+    S.oy = oy; S.vt = vt; ctx.translate(0, -oy);
     if (c.petals) spawn(S, 'petal', c.petals.rate, dt, () => petal(rand(0, w), oy - 12, c.petals.cols));
     if (c.motes) spawn(S, 'mote', c.motes.rate, dt, () => { const b = c.motes.beams[Math.floor(Math.random() * c.motes.beams.length)]; return { t: 'mote', x: b.x + rand(-b.w, b.w) * .6, y: rand(b.y0, b.y1), vx: rand(-5, 5), vy: rand(-16, -5), r: rand(1.2, 3), life: 0, max: rand(3, 6), rgb: '255,198,128' }; });
     if (c.bubbles) spawn(S, 'bubble', c.bubbles.rate, dt, () => ({ t: 'bubble', x: rand(w * .06, w * .94), y: Math.min(c.bubbles.y, oy + h * rand(.8, 1.04)), vx: 0, vy: rand(-26, -14), r: rand(7, 16), life: 0, max: rand(10, 16), ph: rand(0, TAU) }));
@@ -3826,7 +3918,7 @@ const Decor = (() => {
       const all = S.host.querySelectorAll('.pc[data-tap="lotus7"]'), lit = S.host.querySelectorAll('.pc[data-tap="lotus7"].lit');
       if (lit.length === all.length && all.length) {
         // all seven vows: the cold pyro rises, petals fall, a rising run of bells
-        setTimeout(() => { S.boost = 1; play('vows'); play('pyro'); Haptic.buzz([20, 60, 20, 60, 40]); const w = S.host.clientWidth, top = S.oy || 0; for (let j = 0; j < 40; j++) { const q = petal(rand(0, w), top + rand(-80, -10), PET_W.concat(['#F6C27A', '#FFF4EA'])); q.vy = rand(40, 90); S.parts.push(q); } }, 450);
+        setTimeout(() => { S.boost = 1; play('vows'); play('pyro'); Haptic.buzz([20, 60, 20, 60, 40]); const w = S.host.clientWidth, top = S.vt != null ? S.vt : (S.oy || 0); for (let j = 0; j < 40; j++) { const q = petal(rand(0, w), top + rand(-80, -10), PET_W.concat(['#F6C27A', '#FFF4EA'])); q.vy = rand(40, 90); S.parts.push(q); } }, 450);
         setTimeout(() => all.forEach(l => l.classList.remove('lit')), 26000);
       }
     },
@@ -3892,6 +3984,7 @@ const Decor = (() => {
     if (sizes[id] === key) return; sizes[id] = key;
     const R = SCENES[id].build(W, H, lay(sec)), box = sec.querySelector('.deco');
     box.innerHTML = `<svg class="bg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" focusable="false">${R.bg}</svg>` + R.pcs.map(o => typeof o === 'string' ? o : pc(o)).join('') + '<canvas class="fx"></canvas>';
+    fillRasters(box);
     attach(id, sec, R.fx);
     wire(id, sec);
   }
@@ -3902,7 +3995,8 @@ const Decor = (() => {
     Object.keys(SCENES).forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
   }
   if ('IntersectionObserver' in window) {
-    const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('off', !e.isIntersecting)), { rootMargin: '80px' });
+    // sections wake a little before they reach the screen; off-screen ones stop animating entirely (see .world.off)
+    const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('off', !e.isIntersecting)), { rootMargin: '320px 0px' });
     ['mehendi', 'jhoom', 'haldi', 'wedding', 'hero', 'blessings'].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
   }
 
@@ -3928,7 +4022,7 @@ const Decor = (() => {
         Sound.unlock();
         const w = close.clientWidth, sign = close.querySelector('.close-sign');
         if (sign) hit(sign, 'shine', 1500);
-        const top = C.oy || 0;
+        const top = C.vt != null ? C.vt : (C.oy || 0);
         for (let i = 0; i < 30; i++) { const q = petal(rand(0, w), top + rand(-70, -10), PET_W.concat(PET_M)); q.vy = rand(40, 90); C.parts.push(q); }
         const now = performance.now(); if (now - lastBell > 2200) { lastBell = now; Sound.temple(); }
         play('shimmer'); Haptic.buzz([10, 40, 10]);
