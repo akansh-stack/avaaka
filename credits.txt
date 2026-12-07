@@ -1,9 +1,16 @@
-BorakiRai v7.5 (preview): credits for media
-===========================================
+BorakiRai Mother Site: credits for media
+========================================
 
-v7.5 shortens Shubh Vivah's finale sky film: it now ends with the white willow (see "Shubh Vivah"). v7.4 added real
-photographs: the six treats in the Kolkata vs Pune game, and the lilies, orchids and frangipani that fall
-in Lemons & Clouds (see "Photographs (Wikimedia Commons)"). v7.1 changed the finales' music (see "Sound recordings").
+v8 (8 Dec 2026, the optimised Mother) adds no new media. The fonts are now served with the site instead of from
+Google's servers; the files are the ones Google Fonts serves. The grand version of the Blessings finale's music
+(cue-closing_grand.mp3, pickup-closing_grand.mp3) is no longer used and is not published.
+
+The Mother Site (the master version, after v7.5) adds no new media. Shubh Vivah's finale now also uses media the site
+already had: Lemons & Clouds' powder bursts, its lilies, orchids and frangipani (see "Photographs (Wikimedia
+Commons)"), its petals, and the gold petals from the top of the page. The four calendar files (assets/cal) are our own.
+v7.5 shortened Shubh Vivah's finale sky film: it ends with the white willow (see "Shubh Vivah"). v7.4 added real
+photographs: the six treats in the Kolkata vs Pune game, and the lilies, orchids and frangipani that fall in Lemons &
+Clouds. v7.1 changed the finales' music (see "Sound recordings").
 
 What's real in this build: footage from Pexels and Pixabay and sound recordings from Pixabay, cut down, re-graded and
 re-cut for this site.
@@ -166,4 +173,18 @@ Made in code (by Claude, Anthropic, with Akansh Bora; numpy, OpenCV and ffmpeg)
 
 Unchanged
 - The song is CHANAK INSTRUMENTAL.mp3, as before.
-- The fonts come from Google Fonts, as before (open font licences).
+- The fonts are the same Google Fonts files as before, now served with the site itself (assets/f/, see "Fonts").
+
+Fonts
+-----
+- Fredoka: Copyright 2016 The Fredoka Project Authors (https://github.com/hafontia/Fredoka-One)
+- Great Vibes: Copyright 2010 The Great Vibes Pro Project Authors (https://github.com/googlefonts/great-vibes)
+- Jost: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost) Jost-Italic[wght].ttf: Copyright 2020 The Jost Project Authors (https://github.com/indestructible-type/Jost)
+- Newsreader: Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader) Newsreader-Italic[opsz,wght].ttf: Copyright 2020 The Newsreader Project Authors (http://github.com/productiontype/Newsreader)
+- Pinyon Script: Copyright 2022 The PinyonScript Project Authors (https://github.com/SorkinType/Pinyon)
+- Rozha One: Copyright (c) 2014 Indian Type Foundry (info@indiantypefoundry.com)
+- Sacramento: Copyright (c) 2012 by Brian J. Bonislawsky DBA Astigmatic (AOETI) (astigma@astigmatic.com), with Reserved Font Name 'Sacramento'
+- Tiro Devanagari Sanskrit: Copyright 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo) TiroDevanagariSanskrit-Italic.ttf: Copyright 2020 The Indigo Project Authors (https://github.com/TiroTypeworks/Indigo)
+- All under the SIL Open Font License, Version 1.1. The licence and these notices are in assets/f/OFL.txt.
+- Source: Fontsource 5.3.1 npm packages (built from the Google Fonts API): Jost v20, Fredoka v17, Newsreader v26,
+  Great Vibes v21, Pinyon Script v24, Rozha One v17, Sacramento v17, Tiro Devanagari Sanskrit v7.
