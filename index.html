@@ -549,6 +549,13 @@ html.js .intro {
 .inv.off .pc .wl, .inv.off .pc .wr, .inv.off .pc .rays, .inv.off .pc .waves, .inv.off .pc .lglow, .inv.off .pc .lfl, .inv.off .g-halo,
 .inv.off .scroll-cue::after, .game.off .team-cta::after, .game.off .btn-go::after, .updates.off .upd-live::after, .updates.off .bell-sway { animation: none !important; }
 .world > .deco { content-visibility: auto; }
+/* v9: a celebration's scene is drawn ahead of time and then kept drawn (.drawn, set by the script): the one the scroll
+   is heading for, a whole screen early, and the others in quiet moments once the invitation is open. So a fast flick
+   never shows a section's plain colour before its scene, and until then the page still opens as quickly as before.
+   It keeps the containment content-visibility gave it on screen, so it looks exactly the same (its light blends stay
+   inside the scene). Shubh Vivah's scene was never skipped and is left as it was; and a browser that never skipped
+   scenes (older iPhones) is left exactly as it was too. */
+@supports (content-visibility: auto) { .world:not(.w-wed) > .deco.drawn { content-visibility: visible; contain: layout style paint; } }
 /* v7.4: the lotuses' glow spreads over the panel below instead of being cut off by it */
 .world.w-wed { overflow: clip visible; z-index: 3; }
 .world.w-wed > .deco { content-visibility: visible; }
@@ -1170,6 +1177,9 @@ html.prop .ev-cta { animation: vowBeam 3.6s linear infinite; }
   background: conic-gradient(from var(--vs, 0deg), var(--c0, rgba(255, 236, 190, 0)) 0 72%, var(--c1, rgba(255, 236, 190, .25)) 84%, var(--c2, rgba(255, 250, 230, .95)) 97%, var(--c0, rgba(255, 236, 190, 0)) 100%);
   -webkit-mask: radial-gradient(closest-side, transparent calc(100% - 2.6px), #000 calc(100% - 2px)); mask: radial-gradient(closest-side, transparent calc(100% - 2.6px), #000 calc(100% - 2px)); }
 html.prop .vc::after { animation: vowSpin 2.6s linear infinite; }
+/* v9: while the page is flung, the pills' painted glow, edge light and comet hold their place (nobody can see them
+   at that speed) and carry on from there, so the phone's drawing time all goes to the scenes coming into view */
+html.flung .cta-wrap::before, html.flung .ev-cta, html.flung .vc::after { animation-play-state: paused; }
 @keyframes vowSpin { to { --vs: 360deg; } }
 .ev-cta.done .vc::after { animation: none; opacity: 0; transition: opacity .6s; }
 @media (prefers-reduced-motion: reduce) { .vc::after { animation: none; opacity: 0; } }
@@ -2087,13 +2097,19 @@ function flushScroll() { scrollQueued = false; const vh = window.innerHeight; sc
 window.addEventListener('scroll', () => { if (!scrollQueued) { scrollQueued = true; requestAnimationFrame(flushScroll); } }, { passive: true });
 // v7.4: a fling (the page moving faster than about 2.4 screens' worth of pixels a second on a phone) lets the
 // decoration rest for that moment, so the scroll itself never stutters
-const FLING = { y: window.scrollY, t: performance.now(), v: 0, until: 0 };
+const FLING = { y: window.scrollY, t: performance.now(), v: 0, until: 0, cls: false };
 window.addEventListener('scroll', () => {
   const n = performance.now(), y = window.scrollY, dt = n - FLING.t;
   if (dt > 0) FLING.v = FLING.v * .55 + Math.abs(y - FLING.y) / dt * .45;
-  FLING.y = y; FLING.t = n; if (FLING.v > 2.4) FLING.until = n + 160;
+  FLING.y = y; FLING.t = n; if (FLING.v > 2.4) { FLING.until = n + 160; flungOn(); }
 }, { passive: true });
 const flinging = () => performance.now() < FLING.until;
+// v9: html.flung is on for as long as the page is being flung
+function flungOn() {
+  if (FLING.cls) return; FLING.cls = true; document.documentElement.classList.add('flung');
+  const chk = () => { if (flinging()) { setTimeout(chk, 80); return; } FLING.cls = false; document.documentElement.classList.remove('flung'); };
+  setTimeout(chk, 170);
+}
 // runs fn once the page is no longer being flung (and only if still wanted)
 function afterFling(fn, still) { const go = () => { if (still && !still()) return; if (flinging()) { setTimeout(go, 100); return; } fn(); }; go(); }
 window.addEventListener('resize', () => {
@@ -2574,6 +2590,27 @@ const FIN = (() => {
     if (F.media) decode(F.media);
     if (Sound.prep) Sound.prep(cueOf(id));
     if (F.warm) F.warm(state(id));
+  }
+  // v9: a celebration the guest stops at (a third of a second, not flung past) gets its finale's music ready while they
+  // look: fetched and decoded (in a quiet moment, off the drawing thread), and its pictures decoded. So even if all its
+  // taps come quickly, the finale lands on the next downbeat with its music, as if it had been waiting there all along.
+  // (The rest of the warm-up still happens at the first tap, as before: there is time for it during the taps.)
+  if ('IntersectionObserver' in window) {
+    const live = new Set();
+    const idleDo = window.requestIdleCallback ? f => requestIdleCallback(f, { timeout: 700 }) : f => setTimeout(f, 60);
+    const ready = id => {
+      if (!live.has(id) || flinging() || !html.classList.contains('opened')) return;
+      const s = ST[id]; if (s && (s.on || s.firing)) return;
+      const F = FX[id]; if (!F) return;
+      if (F.media) decode(F.media);
+      if (Sound.prep && Sound.isOn && Sound.isOn()) { if (Sound.trim) Sound.trim(cueOf(id)); Sound.prep(cueOf(id)); }
+    };
+    const io = new IntersectionObserver(es => es.forEach(e => {
+      const id = e.target.id;
+      if (!e.isIntersecting) { live.delete(id); return; }
+      live.add(id); afterFling(() => setTimeout(() => idleDo(() => ready(id)), 330), () => live.has(id));
+    }));
+    ['mehendi', 'jhoom', 'haldi', 'wedding', 'blessings'].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
   }
   // v7.1: the last tap books the recorded finale onto the next downbeat of the song (a bar's pickup leads into it) and
   // the scene erupts the moment that downbeat is heard. Without sound it starts after the usual short pause.
@@ -3789,14 +3826,32 @@ const Sound = (() => {
     return null;
   }
   // a finale's two files (the finale, and the bar that leads into it), fetched and decoded at the first tap of its ritual
+  // (v9: or as soon as a guest stops at its celebration)
   const CB = {};
+  // v9: the files as they came over the network are kept (about 2.7 MB for all five finales), so readying a finale is
+  // only a decode. Once the song has arrived they are fetched quietly in the background, one at a time (not with Data
+  // Saver on, nor with the sound switched off), so a finale is ready even when all its taps come the moment a guest
+  // arrives on a slow connection.
+  const RAW = {};
+  function raw(name, k) {
+    const key = k + '-' + name;
+    return RAW[key] || (RAW[key] = fetch(CUE_URL(name, k)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).catch(e => { delete RAW[key]; throw e; }));
+  }
+  let fetched = false;
+  function prefetch() {
+    if (fetched || (navigator.connection || {}).saveData || !on) return; fetched = true;
+    const q = []; Object.keys(CUE).forEach(n => q.push([n, 'pickup'], [n, 'cue']));
+    const next = () => { const it = q.shift(); if (it) raw(it[0], it[1]).then(next, next); };
+    next();
+  }
   function prep(name) {
     const C = CUE[name]; if (!C || !ctx) return Promise.resolve(null);
     const B = CB[name] || (CB[name] = { until: 0 });
     B.until = Math.max(B.until, ctx.currentTime + 60);
+    clearTimeout(B.dropT); B.dropT = setTimeout(() => drop(name), 61000);         // v9: readied but never played
     if (B.cue) return Promise.resolve(B);
     if (!B.p) {
-      const one = k => fetch(CUE_URL(name, k)).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }).then(a => decodeWith(ctx, a));
+      const one = k => raw(name, k).then(a => decodeWith(ctx, a.slice(0)));       // v9: a copy is decoded; the bytes stay
       B.p = Promise.all([one('cue'), one('pickup')]).then(([c, p]) => {
         const cd = firstAbove(c, .003) - C.cr, pd = firstAbove(p, .003) - C.pr;
         B.cd = LEAD + (Math.abs(cd) < .1 ? cd : 0); B.pd = LEAD + BAR + (Math.abs(pd) < .1 ? pd : 0);
@@ -3806,6 +3861,10 @@ const Sound = (() => {
     }
     return B.p;
   }
+  // v9: only one finale's music waits ready ahead of its taps (about 9 MB decoded): readying another lets go of the
+  // last one that was never played (its bytes stay, so it is a quick decode again). One that has played is left to
+  // its own time.
+  function trim(keep) { Object.keys(CB).forEach(n => { const B = CB[n]; if (n !== keep && B.cue && !B.p && !B.used) { clearTimeout(B.dropT); delete CB[n]; } }); }
   // true: ready; false: loading (or can load); null: no sound to play it with
   const ready = name => (!ctx || !on || !CUE[name]) ? null : !!(CB[name] && CB[name].cue);
   // a finale's buffers are let go a little after it has rung out (they are about 9 MB decoded)
@@ -3850,6 +3909,7 @@ const Sound = (() => {
       for (const [t, v, r] of ev) { const tt = Math.max(t, last + .001); if (r) g.linearRampToValueAtTime(v, tt); else g.setValueAtTime(v, tt); last = tt; }
     }
     hushUntil = Math.max(hushUntil, tEnd);
+    B.used = true;                                                                  // v9: see trim
     curC = { out, srcs, until: tEnd + 8.5 };
     B.until = tEnd + 8.5; setTimeout(() => drop(name), (tEnd + 40 - now) * 1000);
     // when that downbeat reaches the ears: the output's own latency and the limiter's 6 ms lookahead included
@@ -3889,7 +3949,7 @@ const Sound = (() => {
   const api = {
     load(url) { if (!ctx) return; return load(url); }, track, duck,
     whenSong: () => getting || Promise.resolve(null),                    // v7.4: for the warm-up to wait on
-    prep, ready, finale,
+    prep, ready, finale, prefetch, trim,
     supported: true, unlock, start, setOn, isOn: () => on,
     crack() { if (!live()) return; const t = now(); hiss(t, 6200, 1.6, .5, .018, -.1, .06, .0005); hiss(t + .038, 4800, 1.4, .38, .022, .12, .06, .0005); hiss(t + .07, 3600, 1.2, .2, .03, 0, .08, .0008); hiss(t, 1900, .9, .2, .09, 0, .1, .001); hiss(t + .05, 900, .8, .12, .12, 0, .1, .001); thump(t, 150, .14); },
     paper(delay = 0) { if (!live()) return; hiss(now() + delay, 1300, .6, .05, .7, 0, .25, .25); },
@@ -4612,6 +4672,8 @@ const Warm = (() => {
     if (Sound.load) Sound.load('assets/a/parrot.mp3');
   }
   window.addEventListener('load', () => Promise.race([Sound.whenSong ? Sound.whenSong() : null, new Promise(r => setTimeout(r, 6000))]).then(pics), { once: true });
+  // v9: and the finales' music, a little after the song itself has arrived (see Sound.prefetch)
+  window.addEventListener('load', () => { if (Sound.whenSong) Sound.whenSong().then(a => { if (a) setTimeout(() => { if (Sound.prefetch) Sound.prefetch(); }, 2500); }); }, { once: true });
   return { pics, scenes };
 })();
 // v7.4: the gold flower's petals fall the first time the page shows (once)
@@ -4693,20 +4755,31 @@ function splitRow(row, keepFrom) {
 }
 splitRow(row1, row1.textContent.trim().indexOf(' ') + 1); splitRow(row2, row2.textContent.trim().indexOf(' ') + 1);
 let heroStarted = false;
+// v9: each step of the merge happens only while the names are on screen. Joining the two rows makes the card shorter,
+// and a guest who had already scrolled on would have had the page shift under them; now a step that falls due while
+// they are away waits until the names are back in view, and plays then, exactly as it would have.
+let mergeOn = false, mergeNext = null;
+const whenMergeOn = fn => { if (mergeOn || !('IntersectionObserver' in window)) fn(); else mergeNext = fn; };
 function startHero() {
   if (heroStarted) return;
   heroStarted = true;
   if (RM) { joinRows(true); return; }
   // the two names become BorakiRai once that part of the invitation is on screen
   if ('IntersectionObserver' in window) {
-    new IntersectionObserver(([e], o) => { if (!e.isIntersecting) return; o.disconnect(); setTimeout(dropLetters, 600); }, { threshold: .7 }).observe(merge);
+    let begun = false;
+    new IntersectionObserver(([e]) => {
+      mergeOn = e.isIntersecting && e.intersectionRatio >= .7;
+      if (!mergeOn) return;
+      if (!begun) { begun = true; setTimeout(() => whenMergeOn(dropLetters), 600); return; }
+      if (mergeNext) { const fn = mergeNext; mergeNext = null; setTimeout(() => whenMergeOn(fn), 350); }
+    }, { threshold: [0, .7] }).observe(merge);
   } else setTimeout(dropLetters, 600);
 }
 function dropLetters() {
   $$('.ml.drop', merge).forEach(s => { s.style.width = s.getBoundingClientRect().width + 'px'; });
   void merge.offsetWidth;
   merge.classList.add('dropping');
-  setTimeout(() => joinRows(false), 1000);
+  setTimeout(() => whenMergeOn(() => joinRows(false)), 1000);
 }
 function settleWord() { row1.innerHTML = 'Bora<span class="ki">ki</span>Rai'; merge.classList.add('done'); }
 function joinRows(instant) {
@@ -4728,7 +4801,7 @@ function joinRows(instant) {
   merge.style.height = h1 + 'px';
   merge.classList.add('joined');
   keeps.forEach(k => { k.style.transition = 'transform 1.05s cubic-bezier(.65,0,.35,1)'; k.style.transform = ''; });
-  setTimeout(() => { merge.style.height = ''; merge.style.transition = ''; settleWord(); }, 1450);
+  setTimeout(() => { merge.style.height = ''; merge.style.transition = ''; whenMergeOn(settleWord); }, 1450);
 }
 
 /* A Mughal cusped arch, built from a pointed arch with scalloped lobes */
@@ -7446,14 +7519,47 @@ const Decor = (() => {
     Object.keys(SCENES).forEach(id => { const el = document.getElementById(id); if (el) ro.observe(el); });
   }
   if ('IntersectionObserver' in window) {
-    // sections wake a little before they reach the screen; off-screen ones stop animating entirely (see .world.off)
-    const io = new IntersectionObserver(es => es.forEach(e => {
-      const el = e.target; el._in = e.isIntersecting;
-      if (!e.isIntersecting) { el.classList.add('off'); return; }
-      afterFling(() => el.classList.remove('off'), () => el._in);                    // v7.4
-    }), { rootMargin: '160px 0px' });                                                 // v7.5: was 320px
-    ['mehendi', 'jhoom', 'haldi', 'wedding', 'hero', 'blessings', 'game', 'updates', 'travel'].forEach(id => { const el = document.getElementById(id); if (el) io.observe(el); });
-    document.querySelectorAll('.seam').forEach((el, i) => { el.style.setProperty('--sd', (-i * 1.3).toFixed(1) + 's'); io.observe(el); });
+    // Off-screen sections stop animating entirely (see .world.off). v9: the section the scroll is heading for wakes a
+    // whole screen before it arrives, even in the middle of a fast flick, so everything in it is already moving (its
+    // halos lit) by the time it comes into view: nothing starts, appears or jumps in front of the eye. A section goes
+    // back to sleep once it is off the screen and not ahead, so at most the one on screen and the next are awake.
+    const NEAR = new Set(), CLOSE = new Set();
+    let dir = 1, ext = window.scrollY;
+    // where it is: the observer's own measurement when it reports, a fresh one only when the scroll turns round (rare),
+    // so this never makes the phone lay the page out in the middle of a frame
+    const ahead = (el, r) => { r = r || el.getBoundingClientRect(); return dir > 0 ? r.top >= 0 : r.bottom <= window.innerHeight; };
+    // a section that wakes also has its scene drawn for good (see .deco.drawn)
+    const draw = el => { const d = el.classList.contains('world') && !el.classList.contains('w-wed') && el.querySelector(':scope > .deco'); if (d && !d.classList.contains('drawn')) d.classList.add('drawn'); };
+    const set = (el, r) => { const on = CLOSE.has(el) || (NEAR.has(el) && ahead(el, r)); el.classList.toggle('off', !on); if (on) draw(el); };
+    // and once the invitation is open, the scenes not drawn yet are drawn in quiet moments (no scrolling for a little
+    // over a second), the nearest first, one at a time, so nothing of it lands in the opening or under a moving thumb
+    const intro = document.getElementById('intro');
+    let quietT = 0, seen = 0;
+    const quiet = () => {
+      clearTimeout(quietT);
+      quietT = setTimeout(() => {
+        if (document.hidden || flinging() || !(intro && intro.hidden) || ++seen < 2) { quiet(); return; }
+        const left = [...document.querySelectorAll('.world:not(.w-wed) > .deco:not(.drawn)')];
+        if (!left.length) return;
+        const mid = window.scrollY + window.innerHeight / 2;
+        left.sort((a, b) => Math.abs(a.parentNode.offsetTop - mid) - Math.abs(b.parentNode.offsetTop - mid));
+        left[0].classList.add('drawn');
+        if (left.length > 1) quiet();
+      }, 1200);
+    };
+    quiet();
+    const near = new IntersectionObserver(es => es.forEach(e => { (e.isIntersecting ? NEAR.add(e.target) : NEAR.delete(e.target)); set(e.target, e.boundingClientRect); }), { rootMargin: '100% 0px' });
+    const close = new IntersectionObserver(es => es.forEach(e => { const el = e.target; el._in = e.isIntersecting; (e.isIntersecting ? CLOSE.add(el) : CLOSE.delete(el)); set(el, e.boundingClientRect); }), { rootMargin: '160px 0px' });
+    // the heading, with a little slack so a bounce at the end of a flick doesn't count as turning round
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (dir > 0) { if (y > ext) ext = y; else if (ext - y > 30) { dir = -1; ext = y; NEAR.forEach(el => set(el)); } }
+      else { if (y < ext) ext = y; else if (y - ext > 30) { dir = 1; ext = y; NEAR.forEach(el => set(el)); } }
+      quiet();
+    }, { passive: true });
+    const watch = el => { near.observe(el); close.observe(el); };
+    ['mehendi', 'jhoom', 'haldi', 'wedding', 'hero', 'blessings', 'game', 'updates', 'travel'].forEach(id => { const el = document.getElementById(id); if (el) watch(el); });
+    document.querySelectorAll('.seam').forEach((el, i) => { el.style.setProperty('--sd', (-i * 1.3).toFixed(1) + 's'); watch(el); });
   }
 
   /* ---------- the invitation card and the closing blessing ---------- */
@@ -8049,22 +8155,25 @@ flushScroll();
    About two-thirds of the looping animations (stars, lanterns, halos, rings) used to keep running off the screen, and
    the phone restyled every one of them on every frame. Each is now paused while its element is more than a quarter of a
    screen away, and when it comes back it carries on from exactly where it would have been (its start time is restored),
-   so nothing on screen changes and pairs stay in step. Only endless loops are touched, never one-off motion. */
+   so nothing on screen changes and pairs stay in step. (v9: if a fast flick brings it on screen before it is let go,
+   it carries on from the pose it held instead, so it never jumps in front of the eye.) Only endless loops are touched, never one-off motion. */
 const Still = (() => {
   if (!('IntersectionObserver' in window) || !document.getAnimations || RM) return null;
   const rec = new WeakMap(), held = new WeakMap();
-  const io = new IntersectionObserver(es => es.forEach(e => { const r = rec.get(e.target); if (!r) return; r.on = e.isIntersecting; apply(r); }), { rootMargin: '25% 0px 25% 0px' });
+  // v9: seen = already on the screen at the moment it is let go (a fast flick outran the margin)
+  const io = new IntersectionObserver(es => es.forEach(e => { const r = rec.get(e.target); if (!r) return; const b = e.boundingClientRect; r.on = e.isIntersecting; r.seen = r.on && b.bottom > 0 && b.top < window.innerHeight; apply(r); }), { rootMargin: '25% 0px 25% 0px' });
   function hold(a) {
     if (held.has(a) || a.playState !== 'running') return;
     const st = a.startTime; if (st == null) return;
     try { a.pause(); held.set(a, st); } catch (e) { /* leave it running */ }
   }
-  function free(a) {
+  function free(a, seen) {
     if (!held.has(a)) return;
     const st = held.get(a); held.delete(a);
-    try { a.play(); a.startTime = st; } catch (e) { try { a.play(); } catch (e2) { /* fine */ } }
+    // v9: off the screen it takes back its start time (so pairs stay in step); on the screen it carries on from its pose
+    try { a.play(); if (!seen) a.startTime = st; } catch (e) { try { a.play(); } catch (e2) { /* fine */ } }
   }
-  function apply(r) { r.anims.forEach(a => { if (a.playState === 'idle') { r.anims.delete(a); held.delete(a); return; } if (r.on) free(a); else hold(a); }); }
+  function apply(r) { r.anims.forEach(a => { if (a.playState === 'idle') { r.anims.delete(a); held.delete(a); return; } if (r.on) free(a, r.seen); else hold(a); }); }
   function sweep() {
     if (document.hidden) return;
     let list; try { list = document.getAnimations(); } catch (e) { return; }
